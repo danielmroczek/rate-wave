@@ -102,6 +102,7 @@ describe("mountPlayer — struktura (prototyp player-ux)", () => {
     const wave = document.getElementById("wave-slot");
     expect(wave.textContent).toContain("placeholder");
     expect(wave.textContent).toContain("after the first rating");
+    expect(document.getElementById("pbtn-tap-reset")).toBeNull();
   });
 });
 
@@ -342,6 +343,18 @@ describe("mountPlayer — TAP tempo (bilet 13)", () => {
     expect(saved).toEqual([["pcloud|1", 120]]);
   });
 
+  it("wyświetla BPM wyliczone z czterech ostatnich interwałów", async () => {
+    let t = 0;
+    const view = mount({ tapNow: () => t, bpmSaveDelayMs: 60_000 });
+    await view.play(TRACK);
+    const tap = document.getElementById("pbtn-tap");
+    for (const ms of [0, 1000, 1500, 2000, 2500, 3000]) {
+      t = ms;
+      tap.click();
+    }
+    expect(document.getElementById("pbpm").textContent).toBe("120 BPM");
+  });
+
   it("mniej niż 3 ticki nie daje BPM i nic nie zapisuje", async () => {
     let t = 0;
     const saved = [];
@@ -356,26 +369,6 @@ describe("mountPlayer — TAP tempo (bilet 13)", () => {
     document.getElementById("pbtn-tap").click();
     expect(document.getElementById("pbpm").textContent).not.toContain("BPM");
     await new Promise((r) => setTimeout(r, 20));
-    expect(saved).toEqual([]);
-  });
-
-  it("reset restartuje od zera (retry) i anuluje oczekujący zapis", async () => {
-    let t = 0;
-    const saved = [];
-    const view = mount({
-      tapNow: () => t,
-      bpmSaveDelayMs: 5,
-      onBpm: (track, bpm) => saved.push([track.key, bpm]),
-    });
-    await view.play(TRACK);
-    const tap = document.getElementById("pbtn-tap");
-    for (let i = 0; i < 3; i++) {
-      tap.click();
-      t += 500;
-    }
-    document.getElementById("pbtn-tap-reset").click();
-    expect(document.getElementById("pbpm").textContent).toBe("");
-    await new Promise((r) => setTimeout(r, 900));
     expect(saved).toEqual([]);
   });
 

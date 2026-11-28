@@ -29,7 +29,7 @@ Wartość pochodna Oceny w IndexedDB (per Utwór: 1–5 albo null) — służy l
 _Avoid_: baza ocen, źródło ocen
 
 **BPM (Tempo)**:
-Tempo Utworu wystukane w playerze (TAP; od 3 ticków średnia interwału, ±1 BPM) i zapisane w ID3v2.3 jako `TXXX` o description `bpm` (wartość całkowita, Latin-1). Jak Ocena: źródłem prawdy jest tag w pliku, a kopia w Cache ocen (pole `bpm`) służy kolumnie Tempo i sortowaniu; zapis idzie tym samym rewrite+upload co Ocena i unieważnia Fingerprint.
+Tempo Utworu wystukane w playerze (TAP; od 3 tapnięć średnia z maksymalnie 4 ostatnich interwałów, ±1 BPM; pauza > 2 s zaczyna nową próbę) i zapisane w ID3v2.3 jako `TXXX` o description `bpm` (wartość całkowita, Latin-1). Jak Ocena: źródłem prawdy jest tag w pliku, a kopia w Cache ocen (pole `bpm`) służy kolumnie Tempo i sortowaniu; zapis idzie tym samym rewrite+upload co Ocena i unieważnia Fingerprint.
 _Avoid_: BPM w bazie, metadane lokalne
 
 **Fingerprint**:

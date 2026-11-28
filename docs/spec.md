@@ -133,7 +133,7 @@ Aplikacja korzysta z tych potwierdzonych faktów (raport `research/pcloud-api.md
 
 - Następny nieoceniony: `U`; następny/poprzedni: `N`/`P`
 - Space: play/pause
-- TAP tempo: `T` (tick; `↺` w playerze restartuje próbę)
+- TAP tempo: `T` (tick; pauza > 2 s zaczyna nową próbę)
 - Gwiazdki: `1`…`5`; „wyczyść ocenę": `0`
 - Flow: strzałki na liście, Enter = wybierz/odtwórz
 - Scrub: klik/tap/drag po waveformie (seek na `duration` z `preload="metadata"` — działa niezależnie od peaks)
@@ -155,7 +155,7 @@ Aplikacja korzysta z tych potwierdzonych faktów (raport `research/pcloud-api.md
 
 ### 5f. TAP tempo (BPM) — MVP
 
-- **Przycisk w playerze** „wystukaj tempo": tap = tick; 3+ ticki → BPM = amerykańska intuicja (średnia interwału, zaokrąglenie do ±1 BPM; retry restart). Zapis następuje po pauzie dłuższej niż interwał tapanego tempa (jeden upload na próbę, nie po każdym ticku).
+- **Przycisk w playerze** „wystukaj tempo": tap = tick; 3+ ticki → BPM ze średniej maksymalnie 4 ostatnich interwałów, zaokrąglone do ±1 BPM. Pauza > 2 s zaczyna nową próbę. Zapis następuje po pauzie dłuższej niż interwał tapanego tempa (jeden upload na próbę, nie po każdym ticku).
 - **Zapis BPM do pliku:** ID3 **TXXX** — description `bpm` (małe litery), wartość jako int dziesiętnie, Latin-1 (format rozstrzygnięty, §12.1). Zapis idzie tym samym przepływem rewrite+upload co Ocena. Wpływ na cache: zmiana size/modified → unieważnienie rekordu `tracks` (naturalne — zapis tagu i tak następuje).
 - BPM widoczne w liście + sortowalne [bilet 08 fz. 5].
 

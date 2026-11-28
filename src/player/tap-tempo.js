@@ -1,9 +1,11 @@
 // TAP tempo (bilet 13, spec §5f) — czysta logika bez DOM.
-// tick = tapnięcie; od 3 ticków BPM = 60000 / średni interwał, zaokrąglone
-// do całego (dokładność ±1 BPM). Pauza > 2 s albo reset() zaczyna od zera.
+// BPM to średnia z maksymalnie 4 ostatnich interwałów; pauza > 2 s restartuje próbę.
 
 /** Minimalna liczba ticków, od której liczymy BPM. */
 export const MIN_TAPS = 3;
+
+/** Liczba najnowszych interwałów uwzględnianych w ruchomej średniej. */
+const MAX_INTERVALS = 4;
 
 /** Pauza między tickami, po której traktujemy tap jako nową próbę. */
 export const RESET_AFTER_MS = 2000;
@@ -16,8 +18,9 @@ export const RESET_AFTER_MS = 2000;
 export function bpmFromTaps(times) {
   if (!Array.isArray(times) || times.length < MIN_TAPS) return null;
   const intervals = [];
-  for (let i = 1; i < times.length; i++) {
-    const delta = times[i] - times[i - 1];
+  const recentTimes = times.slice(-(MAX_INTERVALS + 1));
+  for (let i = 1; i < recentTimes.length; i++) {
+    const delta = recentTimes[i] - recentTimes[i - 1];
     if (delta > 0) intervals.push(delta);
   }
   if (intervals.length === 0) return null;
@@ -35,6 +38,7 @@ export function createTapTempo({
 } = {}) {
   /** @type {number[]} */
   let times = [];
+  let tapCount = 0;
 
   return {
     /**
@@ -43,13 +47,19 @@ export function createTapTempo({
      */
     tap() {
       const at = now();
-      if (times.length > 0 && at - times[times.length - 1] > resetAfterMs) times = [];
+      if (times.length > 0 && at - times[times.length - 1] > resetAfterMs) {
+        times = [];
+        tapCount = 0;
+      }
       times.push(at);
-      return { bpm: bpmFromTaps(times), taps: times.length };
+      tapCount += 1;
+      if (times.length > MAX_INTERVALS + 1) times.shift();
+      return { bpm: bpmFromTaps(times), taps: tapCount };
     },
     /** Restart od zera (retry). */
     reset() {
       times = [];
+      tapCount = 0;
     },
     get bpm() {
       return bpmFromTaps(times);

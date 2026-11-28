@@ -72,8 +72,8 @@ export function mountPlayer({
   stars.id = "pstars";
   stars.title = "Rating (1–5, 0 clears)";
 
-  // TAP tempo (bilet 13, spec §5f): klik/T = tick; 3+ ticki → BPM;
-  // „↺” restartuje próbę; zapis po chwili bez tapnięć (jeden upload).
+  // TAP tempo (bilet 13, spec §5f): klik/T = tick; BPM z 4 ostatnich
+  // interwałów; pauza restartuje próbę, a zapis następuje po chwili ciszy.
   const btnTap = doc.createElement("button");
   btnTap.type = "button";
   btnTap.id = "pbtn-tap";
@@ -83,15 +83,9 @@ export function mountPlayer({
   const bpmLabel = doc.createElement("span");
   bpmLabel.id = "pbpm";
   bpmLabel.title = "Tempo (BPM)";
-  const btnTapReset = doc.createElement("button");
-  btnTapReset.type = "button";
-  btnTapReset.id = "pbtn-tap-reset";
-  btnTapReset.className = "btn ghost tap-reset";
-  btnTapReset.title = "Restart tapping";
-  btnTapReset.textContent = "↺";
   const rateRow = doc.createElement("div");
   rateRow.id = "prate";
-  rateRow.append(stars, btnTap, bpmLabel, btnTapReset);
+  rateRow.append(stars, btnTap, bpmLabel);
 
   // Slot waveformu: placeholder — realny wave po pierwszej ocenie (bilet ocen).
   const waveSlot = doc.createElement("div");
@@ -197,12 +191,6 @@ export function mountPlayer({
     onBpm?.(track, value);
   }
 
-  /** Retry („↺”): restart od zera, pokazuje BPM zapisany w pliku/cache. */
-  function resetTapSession() {
-    clearTapSession();
-    renderBpm(storedBpm(bpmTrack));
-  }
-
   /** @param {any} track */
   function switchBpmTrack(track) {
     flushPendingBpm(); // nie gub wystukanego tempa przy zmianie Utworu
@@ -293,7 +281,6 @@ export function mountPlayer({
     player.toggle();
   });
   btnTap.addEventListener("click", tickTempo);
-  btnTapReset.addEventListener("click", resetTapSession);
   btnPrev.addEventListener("click", () => void player.step(playlist, -1));
   btnNext.addEventListener("click", () => void player.step(playlist, 1));
   if (onNextUnrated) {

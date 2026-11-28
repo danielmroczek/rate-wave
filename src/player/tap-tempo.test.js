@@ -38,10 +38,10 @@ describe("createTapTempo", () => {
     expect(tap.bpm).toBe(120);
   });
 
-  it("kolejne ticki uśredniają wszystkie interwały sesji", () => {
+  it("uśrednia tylko cztery ostatnie interwały", () => {
     let t = 0;
     const tap = createTapTempo({ now: () => t });
-    for (const ms of [0, 500, 1000, 1500]) {
+    for (const ms of [0, 1000, 1500, 2000, 2500, 3000]) {
       t = ms;
       tap.tap();
     }
