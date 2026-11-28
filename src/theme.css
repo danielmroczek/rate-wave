@@ -251,11 +251,19 @@ p code {
   font-variant-numeric: tabular-nums;
 }
 
+/* Status playera: linia ma stałą wysokość także gdy jest pusta —
+   pojawienie się „Loading track…” nie może zmieniać wysokości playera. */
 #pnote {
-  margin-left: auto;
+  display: block;
+  margin-top: 6px;
+  min-height: 16px;
   font-size: 12px;
+  line-height: 16px;
   color: var(--danger);
   text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #transport {
