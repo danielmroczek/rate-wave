@@ -65,8 +65,8 @@ async function listRootPlusTopFolders(api, { hostname, token, onProgress }) {
  * strategii zapasowych. Persystencja: store `library` (listing + Fingerprint),
  * store `tracks` (rekordy z Fingerprintem, rating placeholder).
  *
- * @param {{ db: IDBDatabase, pcloudApi?: (opts: any) => Promise<any>, token?: string, hostname?: string, folderId?: string | null, folderName?: string | null, folderPath?: string | null, onProgress?: (p: { loaded: number, total: number, name?: string }) => void }} opts
- *   `pcloudApi` injectable (domyślnie klient z auth/pcloud-api.js)
+ * @param {{ db: IDBDatabase, pcloudApi?: (opts: any) => Promise<any>, token?: string, hostname?: string, folderId?: string | null, folderName?: string | null, folderPath?: string | null, force?: boolean, onProgress?: (p: { loaded: number, total: number, name?: string }) => void }} opts
+ *   `pcloudApi` injectable (domyślnie klient z auth/pcloud-api.js); `force` pomija cache
  * @returns {Promise<{ library: Library, fromCache: boolean, hostname?: string }>}
  */
 export async function loadLibraryOrFetch({
@@ -77,9 +77,10 @@ export async function loadLibraryOrFetch({
   folderId: folderIdRaw,
   folderName,
   folderPath,
+  force = false,
   onProgress,
 }) {
-  const cached = await loadLibrary(db);
+  const cached = force ? undefined : await loadLibrary(db);
   if (cached?.fingerprint && Array.isArray(cached.tracks)) {
     // Cache jest ważny tylko gdy rekordy `tracks` też dotrwały (reset może wygarnąć store)
     const trackKeys = await getAllKeys(db, STORES.TRACKS);

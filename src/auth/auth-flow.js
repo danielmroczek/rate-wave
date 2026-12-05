@@ -98,6 +98,7 @@ export async function initAuth({ db, onStateChange } = {}) {
       folderId: existing?.folderId,
       folderName: existing?.folderName,
       folderPath: existing?.folderPath,
+      diffid: existing?.diffid,
     });
 
     change("connected");

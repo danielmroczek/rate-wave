@@ -10,6 +10,7 @@ import { loadLibrary, deleteLibrary } from "./library-cache.js";
 import { createRootPicker } from "./root-picker.js";
 import { loadLastRoot, saveLastRoot } from "./root-memory.js";
 import { folderPathOf, inferRootFromCache } from "./root-path.js";
+import { syncLibrary } from "./sync.js";
 import { createTagReadController } from "./tag-read-controller.js";
 import { createRatingController, EMPTY_FLUSH_SUMMARY } from "../ratings/rating-controller.js";
 import { createStarControl, setPendingDisplay, setStarDisplay } from "../ratings/star-control.js";
@@ -55,6 +56,9 @@ let tempoRefreshTimer = /** @type {any} */ (null);
 
 /** Hak `window.flush` ustawiony przez bieżący mount (sprzątany przy unmount). */
 let flushGlobalRef = /** @type {(() => Promise<any>) | null} */ (null);
+
+/** Sprzątanie listenerów/timera synchronizacji `diff` (unmount). */
+let syncCleanupRef = /** @type {(() => void) | null} */ (null);
 
 /** Leniwy import cienkiego klienta fetch — produkcja nie wstrzykuje pcloudApi. */
 async function resolveApi(/** @type {(o: any) => Promise<any> | undefined} */ injected) {
@@ -1145,6 +1149,123 @@ export async function mountLibraryView({
   renderHeader();
   update();
 
+  // ── synchronizacja przez pCloud `diff` (bez pollingu): start + powrót do karty ──
+  const syncState = { busy: false, lastAt: 0, timer: /** @type {any} */ (null) };
+
+  async function reloadRatingsCache() {
+    const next = await loadRatings(db);
+    ratings.clear();
+    for (const [key, rec] of next) ratings.set(key, rec);
+  }
+
+  /** Wspólne odświeżenie po relistingu/zmianie składu listy (scroll zostaje). */
+  async function applyLibrarySnapshot(next) {
+    library = next;
+    await reloadRatingsCache();
+    if (rocznik && !library.roczniki.some((r) => r.name === rocznik)) rocznik = null;
+    tagController?.destroy();
+    tagController = null;
+    ratingController = null;
+    tagController = makeTagController();
+    ratingController = makeRatingController();
+    renderSidebar();
+    filtered = sortTracks(filteredTracks(), sortMode, ratings);
+    const scrollTop = listViewport.scrollTop;
+    list.setRows(filtered.length);
+    listViewport.scrollTop = scrollTop;
+    list.update();
+    updateCounter();
+    onPlaylist?.(filtered);
+    updateSelectionClasses();
+  }
+
+  /** Cichy relist w tle (baseline po wdrożeniu diff / zmiany folderowe). */
+  async function revalidateLibrary() {
+    const { library: next } = await loadLibraryOrFetch({
+      db,
+      token,
+      hostname,
+      pcloudApi: api,
+      folderId,
+      folderName: rootName,
+      folderPath: rootPath,
+      force: true,
+    });
+    if (!mounted) return;
+    await applyLibrarySnapshot(next);
+  }
+
+  /** Rename-only: odśwież widoczne wiersze bez przeładowania i bez skoku scrolla. */
+  async function applyRenames(next) {
+    library = next;
+    await reloadRatingsCache();
+    filtered = sortTracks(filteredTracks(), sortMode, ratings);
+    const scrollTop = listViewport.scrollTop;
+    if (filtered.length !== list.rows.length) {
+      list.setRows(filtered.length);
+      listViewport.scrollTop = scrollTop;
+      list.update();
+    } else {
+      list.refresh();
+    }
+    updateCounter();
+    onPlaylist?.(filtered);
+  }
+
+  async function runSync() {
+    if (!mounted || syncState.busy || !token) return;
+    syncState.busy = true;
+    const rootSnapshot = folderId;
+    try {
+      const result = await syncLibrary({
+        db,
+        pcloudApi: api,
+        token,
+        hostname,
+        rootFolderId: rootSnapshot,
+        rootPath,
+        library,
+      });
+      syncState.lastAt = Date.now();
+      if (!mounted || rootSnapshot !== folderId) return;
+      if (result.baseline || result.needsRelist) {
+        await revalidateLibrary();
+      } else if (result.changed && result.library) {
+        if (result.added || result.removed) await applyLibrarySnapshot(result.library);
+        else await applyRenames(result.library);
+      }
+    } catch (err) {
+      console.warn("[library] sync failed", err?.message ?? err);
+    } finally {
+      syncState.busy = false;
+    }
+  }
+
+  /** Jedno `diff` na start i po powrocie do karty; throttle 15 s. */
+  function scheduleSync() {
+    if (!mounted || !token || syncState.busy || syncState.timer) return;
+    const wait = Math.max(0, 15000 - (Date.now() - syncState.lastAt));
+    syncState.timer = setTimeout(() => {
+      syncState.timer = null;
+      void runSync();
+    }, wait);
+  }
+
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") scheduleSync();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  globalThis.addEventListener("focus", scheduleSync);
+  globalThis.addEventListener("online", scheduleSync);
+  syncCleanupRef = () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    globalThis.removeEventListener("focus", scheduleSync);
+    globalThis.removeEventListener("online", scheduleSync);
+    if (syncState.timer) clearTimeout(syncState.timer);
+    syncState.timer = null;
+  };
+  void runSync();
+
   const searchInput = document.getElementById("q");
   if (searchInput) {
     searchInput.value = searchQuery;
@@ -1217,6 +1338,8 @@ export async function mountLibraryView({
 
 /** Demontuje widok biblioteki (reset danych / logout). */
 export function unmountLibraryView() {
+  syncCleanupRef?.();
+  syncCleanupRef = null;
   tagControllerRef?.destroy();
   tagControllerRef = null;
   if (ratingKeyHandlerRef) document.removeEventListener("keydown", ratingKeyHandlerRef);

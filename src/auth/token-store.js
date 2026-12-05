@@ -28,7 +28,7 @@ function _ls(ref) {
 /**
  * Zapisuje token + hostname + locationid do localStorage i IDB (mirror).
  * Pola opcjonalne (folderId/folderName/folderPath — bilet #17) zapisywane w IDB, jeśli podane.
- * @param {{ db: IDBDatabase, token: string, hostname: string, locationid: number, folderId?: string, folderName?: string | null, folderPath?: string | null, localStorage?: Storage }} params
+ * @param {{ db: IDBDatabase, token: string, hostname: string, locationid: number, folderId?: string, folderName?: string | null, folderPath?: string | null, diffid?: number, localStorage?: Storage }} params
  */
 export async function saveToken({
   db,
@@ -38,6 +38,7 @@ export async function saveToken({
   folderId,
   folderName,
   folderPath,
+  diffid,
   localStorage: ls,
 }) {
   const storage = _ls(ls);
@@ -51,6 +52,7 @@ export async function saveToken({
     ...(folderId !== undefined ? { folderId } : {}),
     ...(folderName !== undefined ? { folderName } : {}),
     ...(folderPath !== undefined ? { folderPath } : {}),
+    ...(diffid !== undefined ? { diffid } : {}),
   });
 }
 

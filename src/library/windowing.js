@@ -80,6 +80,16 @@ export class WindowedList {
     this.update();
   }
 
+  /**
+   * Ponownie renderuje widoczne rzędy w miejscu (bez resetu scrolla ani liczby
+   * rzędów) — np. po zmianie nazw plików przez synchronizację.
+   */
+  refresh() {
+    for (const [, el] of this.visible) el.remove();
+    this.visible.clear();
+    this.update();
+  }
+
   /** Recomputuje zakres i dogasza niedawno ukryte rzędy. */
   update() {
     if (!this.rows.length) {
