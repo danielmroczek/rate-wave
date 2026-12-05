@@ -119,8 +119,8 @@ Aplikacja korzysta z tych potwierdzonych faktów (raport `research/pcloud-api.md
 
 - **Drzewko Roczników po lewej** (desktop; mobile zawinięte/pionowe): klik = filtr, wariant „wszystkie"; aktywny podświetlony pełnym tłem; roczniki widoczne zawsze, nawet puste [bilet 17].
 - **Lista główna:** wiersz = nazwa + gwiazdki + BPM (jeśli jest) + badge offline (⭳/☁ — docelowo, gdyby cache MP3 kiedyś powstał); **virtualizacja manualna** (windowing ~30 rzędów, stała wysokość, rAF-throttled scroll, `translateY`); zero bibliotek [bilet 16].
-- **Licznik:** „N pozycji … M bez oceny" — aktualizowany po każdej ocenie [bilet 17].
-- **Player przyklejony na dole** (z prototypu `.scratch/prototypes/player-ux/index.html`): tytuł, gwiazdki, waveform, przyciski transport, szukajka, sort, licznik.
+- **Licznik:** „N pozycji … M bez oceny" — w górnej linii (`#topbar`) po prawej, muted; aktualizowany po każdej ocenie [bilet 17].
+- **Player przyklejony na dole** (z prototypu `.scratch/prototypes/player-ux/index.html`): tytuł, gwiazdki, waveform, przyciski transportu; status (ładowanie/błąd/autoplay) w tej samej linii co transport, wyrównany do prawej — bez osobnej pustej linii.
 
 ### 5b. Odtwarzanie
 
