@@ -87,8 +87,8 @@ export async function initAuth({ db, onStateChange } = {}) {
     await validateToken({ token: stored.token, hostname: stored.hostname });
 
     // Token OK — mirror w IDB (SW + Background Sync). Zachowujemy pola poza
-    // tokenem (folderId/folderName biblioteki — bilet #17), które saveToken
-    // nadpisze pełnym obiektem.
+    // tokenem (folderId/folderName/folderPath biblioteki — bilet #17), które
+    // saveToken nadpisze pełnym obiektem.
     const existing = await get(db, STORES.SOURCES, PCLOUD_SOURCE_KEY);
     await saveToken({
       db,
@@ -97,6 +97,7 @@ export async function initAuth({ db, onStateChange } = {}) {
       locationid: stored.locationid,
       folderId: existing?.folderId,
       folderName: existing?.folderName,
+      folderPath: existing?.folderPath,
     });
 
     change("connected");

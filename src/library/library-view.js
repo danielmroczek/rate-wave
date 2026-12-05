@@ -8,6 +8,8 @@ import { WindowedList, ROW_HEIGHT } from "./windowing.js";
 import { loadLibraryOrFetch, loadRatings } from "./library-controller.js";
 import { loadLibrary, deleteLibrary } from "./library-cache.js";
 import { createRootPicker } from "./root-picker.js";
+import { loadLastRoot, saveLastRoot } from "./root-memory.js";
+import { folderPathOf, inferRootFromCache } from "./root-path.js";
 import { createTagReadController } from "./tag-read-controller.js";
 import { createRatingController, EMPTY_FLUSH_SUMMARY } from "../ratings/rating-controller.js";
 import { createStarControl, setPendingDisplay, setStarDisplay } from "../ratings/star-control.js";
@@ -67,6 +69,30 @@ function hasFolder(id) {
 }
 
 /**
+ * Sprawdza, czy zapamiętany folder główny nadal jest osiągalny i odświeża jego
+ * nazwę/ścieżkę. Dzięki temu automatyczny wybór nie blokuje biblioteki, gdy
+ * folder usunięto albo na urządzeniu zalogowano się na inne konto.
+ * @param {{ pcloudApi: (o: any) => Promise<any>, token?: string, hostname?: string }} opts
+ * @returns {Promise<{ folderId: string, name: string | null, path: string | null } | null>}
+ */
+async function resolveRememberedRoot({ pcloudApi, token, hostname }) {
+  const remembered = loadLastRoot();
+  if (!remembered) return null;
+  if (remembered.folderId === "0") return remembered;
+  try {
+    const meta = await folderPathOf({ pcloudApi, token, hostname, folderId: remembered.folderId });
+    if (!meta.name) return remembered;
+    return { folderId: remembered.folderId, name: meta.name, path: meta.path ?? remembered.path };
+  } catch (err) {
+    // Offline: nie da się sprawdzić folderu, ale cache i tak się otworzy —
+    // lepiej zachować zapamiętany root niż pokazać „All files" bez powodu.
+    if (/** @type {any} */ (err)?.isNetworkError) return remembered;
+    console.warn("[library] remembered root unavailable", err?.message ?? err);
+    return null;
+  }
+}
+
+/**
  * Callback błędów pickera/rebuild: wywołuje app-level `onError`, a komunikat
  * trafia na pasek `#picker-note` (tworzony w firstRootChoice) — albo nowy
  * wiersz na empty-state, gdy pasek nie istnieje (np. błąd rebuild z chipa).
@@ -90,10 +116,10 @@ function makePickerErrorHandler({ onError }) {
 /**
  * Pierwszy wybór roota na empty-state: „entire account" albo picker.
  * @param {{ emptyState: HTMLElement, pcloudApi: (o: any) => Promise<any>, token?: string, hostname?: string, onError?: (e: Error) => void }} opts
- * @returns {Promise<{ folderId: string, name: string | null } | null>}
+ * @returns {Promise<{ folderId: string, name: string | null, path: string | null } | null>}
  */
 function firstRootChoice({ emptyState, pcloudApi, token, hostname, onError }) {
-  return /** @type {Promise<{ folderId: string, name: string | null } | null>} */ (
+  return /** @type {Promise<{ folderId: string, name: string | null, path: string | null } | null>} */ (
     new Promise((resolve) => {
       emptyState.hidden = false;
       emptyState.innerHTML = "";
@@ -112,7 +138,7 @@ function firstRootChoice({ emptyState, pcloudApi, token, hostname, onError }) {
       btnAll.type = "button";
       btnAll.className = "btn";
       btnAll.textContent = "Use entire account";
-      btnAll.addEventListener("click", () => resolve({ folderId: "0", name: null }));
+      btnAll.addEventListener("click", () => resolve({ folderId: "0", name: null, path: null }));
       const btnPick = document.createElement("button");
       btnPick.type = "button";
       btnPick.className = "btn ghost";
@@ -143,13 +169,13 @@ function firstRootChoice({ emptyState, pcloudApi, token, hostname, onError }) {
 
 /**
  * Dialog wyboru folderu głównego (bilet #17): nawigacja poziomami, breadcrumb,
- * „Use this folder" (bieżący poziom) / Cancel. Zwraca `{ folderId, name }` lub null.
+ * „Use this folder" (bieżący poziom) / Cancel. Zwraca `{ folderId, name, path }` lub null.
  * Błąd API (offline, 401, wynik ≠ 0) → dialog jest zdejmowany, choice=null;
  * `onError` (gdy przekazany) informuje użytkownika zamiast cichego zawieszenia.
  * @param {{ pcloudApi: (o: any) => Promise<any>, token?: string, hostname?: string, onError?: (e: Error) => void }} opts
  */
 function openRootDialog({ pcloudApi, token, hostname, onError }) {
-  return /** @type {Promise<{ folderId: string, name: string | null } | null>} */ (
+  return /** @type {Promise<{ folderId: string, name: string | null, path: string | null } | null>} */ (
     new Promise((resolve) => {
       const dlg = document.createElement("dialog");
       dlg.id = "dlg-root-picker";
@@ -182,7 +208,7 @@ function openRootDialog({ pcloudApi, token, hostname, onError }) {
       let level;
       let resolved = false;
 
-      function done(/** @type {{ folderId: string, name: string | null } | null} */ choice) {
+      function done(/** @type {{ folderId: string, name: string | null, path: string | null } | null} */ choice) {
         if (resolved) return;
         resolved = true;
         dlg.close();
@@ -207,8 +233,13 @@ function openRootDialog({ pcloudApi, token, hostname, onError }) {
         }
       });
       select.addEventListener("click", () => {
-        const name = level && level.path.length ? level.path[level.path.length - 1].name : null;
-        done({ folderId: level?.folderid ?? "0", name });
+        const names = level?.path.map((s) => s.name) ?? [];
+        const name = names.length ? names[names.length - 1] : null;
+        done({
+          folderId: level?.folderid ?? "0",
+          name,
+          path: names.length ? "/" + names.join("/") : null,
+        });
       });
 
       function render() {
@@ -247,7 +278,7 @@ function openRootDialog({ pcloudApi, token, hostname, onError }) {
 /**
  * Montuje widok biblioteki w #viewport. Bezpieczny wielokrotny (reconnect).
  *
- * @param {{ db: IDBDatabase, token?: string, hostname?: string, pcloudApi?: (o: any) => Promise<any>, folderId?: string | null, folderName?: string | null, onError?: (e: Error) => void,
+ * @param {{ db: IDBDatabase, token?: string, hostname?: string, pcloudApi?: (o: any) => Promise<any>, folderId?: string | null, folderName?: string | null, folderPath?: string | null, onError?: (e: Error) => void,
  *   onRatingChange?: (key: string, state: { rating: number | null, pending: boolean, error?: Error }) => void,
  *   ratingIO?: { fetchBytes?: (o: any) => Promise<Uint8Array>, statFile?: (o: any) => Promise<any>, upload?: (o: any) => Promise<any>, now?: () => number } }} opts
  */
@@ -258,6 +289,7 @@ export async function mountLibraryView({
   pcloudApi,
   folderId: storedFolderId,
   folderName: storedFolderName,
+  folderPath: storedFolderPath,
   onPlay,
   onPlaylist,
   onError,
@@ -272,25 +304,110 @@ export async function mountLibraryView({
   mounted = true;
 
   // ── pierwszy wybór roota (bilet #17): wymagany, domyślnie całe konto; ──
-  // pomijany gdy cache istnieje albo root już zapisany w sources.
+  // pomijany gdy cache istnieje albo root już zapisany w sources; ostatnio
+  // użyty folder jest proponowany bez pytania (root-memory, zweryfikowany API).
   /** @type {string} */
   let folderId = hasFolder(storedFolderId) ? /** @type {string} */ (storedFolderId) : "0";
   /** @type {string | null} */
   let rootName = storedFolderName ?? null;
-  const hasCache = Boolean((await loadLibrary(db))?.fingerprint);
+  /** @type {string | null} */
+  let rootPath = storedFolderPath ?? null;
+  const cached = await loadLibrary(db);
+  const hasCache = Boolean(cached?.fingerprint);
   const api = await resolveApi(pcloudApi);
-  if (!hasCache && !hasFolder(storedFolderId)) {
-    const choice = await firstRootChoice({
-      emptyState,
-      pcloudApi: api,
-      token,
-      hostname,
-      onError: makePickerErrorHandler({ onError }),
-    });
-    if (choice) {
-      folderId = choice.folderId;
-      rootName = choice.name;
+
+  /** Zapisuje root do `sources`, żeby kolejne wejścia nie pytały ponownie. */
+  async function persistRootSource() {
+    try {
+      const row = await get(db, STORES.SOURCES, "pcloud");
+      if (!row) return;
+      const name = rootName ?? null;
+      const path = rootPath ?? null;
+      if (
+        row.folderId === folderId &&
+        (row.folderName ?? null) === name &&
+        (row.folderPath ?? null) === path
+      )
+        return;
+      row.folderId = folderId;
+      row.folderName = name;
+      row.folderPath = path;
+      await put(db, STORES.SOURCES, "pcloud", row);
+    } catch {
+      /* brak zapisu nie blokuje biblioteki */
     }
+  }
+
+  /** Dociąga nazwę i pełną ścieżkę, gdy znamy tylko folderId. */
+  async function completeRootMeta() {
+    if (folderId === "0") return;
+    if (rootName && rootPath) return;
+    try {
+      const meta = await folderPathOf({ pcloudApi: api, token, hostname, folderId });
+      rootName = rootName ?? meta.name;
+      rootPath = meta.path ?? rootPath;
+    } catch (err) {
+      console.warn("[library] root path unavailable", err?.message ?? err);
+    }
+  }
+
+  /** Zapisuje root wszędzie, skąd czytamy go przy kolejnym starcie. */
+  async function rememberRoot() {
+    saveLastRoot({ folderId, name: rootName, path: rootPath });
+    await persistRootSource();
+  }
+
+  /** @param {{ folderId: string, name: string | null, path: string | null }} choice */
+  function applyChoice(choice) {
+    folderId = choice.folderId;
+    rootName = choice.name;
+    rootPath = choice.path ?? null;
+  }
+
+  if (!hasFolder(storedFolderId)) {
+    // Kolejność: pamięć urządzenia → root z cache → rekonstrukcja legacy cache → picker.
+    let restored = await resolveRememberedRoot({ pcloudApi: api, token, hostname });
+    if (!restored && hasFolder(cached?.folderId)) {
+      restored = {
+        folderId: /** @type {string} */ (cached.folderId),
+        name: cached.folderName ?? null,
+        path: cached.folderPath ?? null,
+      };
+    }
+    if (!restored && hasCache) {
+      try {
+        const inferred = await inferRootFromCache({
+          pcloudApi: api,
+          token,
+          hostname,
+          library: cached,
+        });
+        if (inferred) restored = { folderId: inferred.folderId, name: null, path: null };
+      } catch (err) {
+        console.warn("[library] legacy root inference failed", err?.message ?? err);
+      }
+    }
+    if (restored) {
+      applyChoice(restored);
+      await completeRootMeta();
+      await rememberRoot();
+    } else if (!hasCache) {
+      const choice = await firstRootChoice({
+        emptyState,
+        pcloudApi: api,
+        token,
+        hostname,
+        onError: makePickerErrorHandler({ onError }),
+      });
+      if (choice) {
+        applyChoice(choice);
+        await rememberRoot();
+      }
+    }
+  } else {
+    // Źródło zna root — dociągnij brakującą nazwę/ścieżkę i zasil pamięć.
+    await completeRootMeta();
+    await rememberRoot();
   }
 
   // ── stan ładowania: cache-miss oznacza listing(y), UI pokazuje postęp ──
@@ -331,6 +448,8 @@ export async function mountLibraryView({
       hostname,
       pcloudApi: api,
       folderId,
+      folderName: rootName,
+      folderPath: rootPath,
       onProgress,
     }));
   } catch (err) {
@@ -341,16 +460,7 @@ export async function mountLibraryView({
     throw err;
   }
 
-  // folderName pomocniczy do sources (controller persistuje folderId)
-  try {
-    const row = await get(db, STORES.SOURCES, "pcloud");
-    if (row && row.folderName !== (rootName ?? null)) {
-      row.folderName = rootName ?? null;
-      await put(db, STORES.SOURCES, "pcloud", row);
-    }
-  } catch {
-    /* brak nazwy nie blokuje */
-  }
+  // (root w `sources` jest już zapisany przy wyborze/odtworzeniu wyżej)
 
   /** @type {Map<string, any>} */
   const ratings = await loadRatings(db);
@@ -966,12 +1076,18 @@ export async function mountLibraryView({
   chip.id = "btn-root";
   chip.className = "btn ghost";
   chip.setAttribute("aria-label", "Change the root folder of your library");
-  chip.textContent = `Root: ${rootName ?? "All files"}`;
+  function renderChip() {
+    const label = rootName ?? (folderId === "0" ? "All files" : "selected folder");
+    chip.textContent = `Root: ${label}`;
+    chip.title = rootPath ?? (folderId === "0" ? "Entire pCloud account" : "");
+  }
+  renderChip();
   document.getElementById("toolbar")?.prepend(chip);
 
   chip.addEventListener("click", async () => {
     const previousFolderId = folderId;
     const previousName = rootName;
+    const previousPath = rootPath;
     const choice = await openRootDialog({
       pcloudApi: api,
       token,
@@ -981,9 +1097,8 @@ export async function mountLibraryView({
     if (!mounted || !choice) return;
     chip.disabled = true;
     await deleteLibrary(db); // pojedynczy wpis cache — zmiana roota nadpisuje (Q7)
-    folderId = choice.folderId;
-    rootName = choice.name;
-    chip.textContent = `Root: ${rootName ?? "All files"}`;
+    applyChoice(choice);
+    renderChip();
     try {
       showLoading("Loading your library…");
       viewportHost?.classList.remove("viewport-library");
@@ -993,6 +1108,8 @@ export async function mountLibraryView({
         hostname,
         pcloudApi: api,
         folderId,
+        folderName: rootName,
+        folderPath: rootPath,
         onProgress,
       }));
       rocznik = null;
@@ -1004,18 +1121,9 @@ export async function mountLibraryView({
       update();
       emptyState.hidden = true;
       viewportHost?.classList.add("viewport-library");
-      // folderName po przebudowie — sources jest jedynym źródłem nazwy roota
-      // przy kolejnym boocie (folderId persistuje controller; bilet #17 review).
-      try {
-        const row = (await get(db, STORES.SOURCES, "pcloud")) ?? {};
-        const next = rootName ?? null;
-        if (row.folderName !== next) {
-          row.folderName = next;
-          await put(db, STORES.SOURCES, "pcloud", row);
-        }
-      } catch {
-        /* brak nazwy nie blokuje */
-      }
+      // Root zapamiętany na urządzeniu + w sources — kolejne logowanie nie pyta
+      // o folder (bilet #17 follow-up).
+      await rememberRoot();
     } catch (err) {
       console.warn("[library] rebuild failed", err);
       showError(err);
@@ -1024,9 +1132,10 @@ export async function mountLibraryView({
       );
       // Przywróć poprzedni widok — zmiana roota się nie dokonała.
       viewportHost?.classList.add("viewport-library");
-      chip.textContent = `Root: ${previousName ?? "All files"}`;
       rootName = previousName;
       folderId = previousFolderId;
+      rootPath = previousPath;
+      renderChip();
     } finally {
       if (mounted) chip.disabled = false;
     }

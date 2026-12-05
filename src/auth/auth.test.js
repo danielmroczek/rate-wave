@@ -177,15 +177,18 @@ describe("token-store.js — saveToken + loadTokenFromLS", () => {
       locationid: 1,
       folderId: null,
       folderName: null,
+      folderPath: null,
     });
     await put(db, STORES.SOURCES, PCLOUD_SOURCE_KEY, {
       token: "xyz",
       folderId: "7",
       folderName: "Muzyka",
+      folderPath: "/audio/Muzyka",
     });
     const again = await loadTokenFromDB(db);
     expect(again.folderId).toBe("7");
     expect(again.folderName).toBe("Muzyka");
+    expect(again.folderPath).toBe("/audio/Muzyka");
   });
 
   it("clearToken usuwa token z localStorage i IDB", async () => {

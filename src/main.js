@@ -108,6 +108,7 @@ async function boot() {
         hostname: creds?.hostname,
         folderId: creds?.folderId ?? null,
         folderName: creds?.folderName ?? null,
+        folderPath: creds?.folderPath ?? null,
         onPlay: player ? (track, opts) => void player.play(track, opts) : undefined,
         onPlaylist: player ? (tracks) => player.setPlaylist(tracks) : undefined,
         onRatingChange: (key, state) =>

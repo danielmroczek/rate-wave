@@ -9,6 +9,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { openDB as openAppDB, STORES } from "../store/db.js";
 import { mountLibraryView, unmountLibraryView } from "./library-view.js";
 import { get, put } from "../store/db.js";
+import { loadLastRoot, saveLastRoot } from "./root-memory.js";
 
 const FOLDERS = [
   { folderid: 1, name: "Muzyka" },
@@ -79,7 +80,7 @@ async function waitFor(fn, timeout = 1000) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeout) {
     try {
-      if (fn()) return true;
+      if (await fn()) return true;
     } catch {}
     await new Promise((r) => setTimeout(r, 10));
   }
@@ -152,9 +153,179 @@ describe("mountLibraryView — rebuild z pickera aktualizuje sources.folderName"
     );
     const chipNow = document.getElementById("btn-root");
     expect(chipNow?.textContent).toContain("Audiobooki");
+    await waitFor(async () => (await get(db, STORES.SOURCES, "pcloud"))?.folderId === "2");
     const row = await get(db, STORES.SOURCES, "pcloud");
     expect(row.folderId).toBe("2");
     expect(row.folderName).toBe("Audiobooki");
+    expect(row.folderPath).toBe("/Audiobooki");
+    // Cache też niesie root — chip i kolejny boot czytają go stąd.
+    const cachedLib = await loadLibrary(db);
+    expect(cachedLib.folderId).toBe("2");
+    expect(cachedLib.folderName).toBe("Audiobooki");
+    expect(cachedLib.folderPath).toBe("/Audiobooki");
+    // Wybór z chipa trafia też do pamięci urządzenia (kolejne logowanie bez pytania).
+    expect(loadLastRoot()).toEqual({ folderId: "2", name: "Audiobooki", path: "/Audiobooki" });
+  });
+});
+
+describe("mountLibraryView — pamięć ostatniego folderu głównego", () => {
+  /** API z pustym folderem (bez utworów → tag controller nie strzela do sieci). */
+  const emptyApi = async ({ method, params = {} }) => {
+    if (method !== "listfolder") throw new Error(`unexpected call: ${method}`);
+    const fid = String(params.folderid ?? "0");
+    if (fid === "2") {
+      return { result: 0, metadata: { folderid: 2, name: "Audiobooki", contents: [] } };
+    }
+    if (fid === "0") {
+      return { result: 0, metadata: { folderid: 0, name: "/", contents: [] } };
+    }
+    throw new Error(`pCloud API error 2005: Folder not found (${fid})`);
+  };
+
+  it("bez sources.folderId używa zapamiętanego folderu bez pytania", async () => {
+    await put(db, STORES.SOURCES, "pcloud", {
+      token: "t",
+      hostname: "eapi.pcloud.com",
+      locationid: 1,
+    });
+    saveLastRoot({ folderId: "2", name: "Audiobooki" });
+
+    await mountLibraryView({
+      db,
+      pcloudApi: emptyApi,
+      token: "t",
+      hostname: "eapi.pcloud.com",
+    });
+
+    expect(document.getElementById("empty-state")?.textContent ?? "").not.toContain(
+      "Choose where your library lives",
+    );
+    expect(document.getElementById("btn-root")?.textContent).toContain("Audiobooki");
+    const row = await get(db, STORES.SOURCES, "pcloud");
+    expect(row.folderId).toBe("2");
+    expect(row.folderName).toBe("Audiobooki");
+  });
+
+  it("nieosiągalny zapamiętany folder → pyta ponownie i nadpisuje pamięć wyborem", async () => {
+    await put(db, STORES.SOURCES, "pcloud", {
+      token: "t",
+      hostname: "eapi.pcloud.com",
+      locationid: 1,
+    });
+    saveLastRoot({ folderId: "999", name: "Deleted" });
+
+    const pending = mountLibraryView({
+      db,
+      pcloudApi: emptyApi,
+      token: "t",
+      hostname: "eapi.pcloud.com",
+    });
+    await waitFor(() =>
+      (document.getElementById("empty-state")?.textContent ?? "").includes(
+        "Choose where your library lives",
+      ),
+    );
+    [...document.getElementById("empty-state").querySelectorAll("button")]
+      .find((b) => b.textContent === "Use entire account")
+      .click();
+    await pending;
+
+    expect(loadLastRoot()).toEqual({ folderId: "0", name: null, path: null });
+    expect(document.getElementById("btn-root")?.textContent).toContain("All files");
+  });
+
+  it("brak sources i pamięci, ale cache zna root → chip pokazuje jego nazwę bez pytania", async () => {
+    const tracks = await seedCache(db);
+    await saveLibrary(db, {
+      tracks,
+      roczniki: [],
+      fingerprint: { size: 3, modified: 2 },
+      folderId: "2",
+      folderName: "Audiobooki",
+    });
+    await put(db, STORES.SOURCES, "pcloud", {
+      token: "t",
+      hostname: "eapi.pcloud.com",
+      locationid: 1,
+    });
+
+    await mountLibraryView({
+      db,
+      pcloudApi: emptyApi,
+      token: "t",
+      hostname: "eapi.pcloud.com",
+    });
+
+    expect(document.getElementById("empty-state")?.textContent ?? "").not.toContain(
+      "Choose where your library lives",
+    );
+    expect(document.getElementById("btn-root")?.textContent).toContain("Audiobooki");
+    expect(document.getElementById("btn-root")?.title).toBe("/Audiobooki");
+    expect(loadLastRoot()).toEqual({ folderId: "2", name: "Audiobooki", path: "/Audiobooki" });
+  });
+
+  it("legacy cache bez roota → odtwarza folder z Roczników i pokazuje pełną ścieżkę", async () => {
+    const tracks = [
+      {
+        key: "pcloud|1",
+        fileid: 1,
+        name: "a.mp3",
+        rocznik: "2017",
+        folderid: "100",
+        size: 1,
+        modified: 1,
+        fingerprint: { size: 1, modified: 1 },
+      },
+    ];
+    await saveTracks(db, tracks);
+    await saveLibrary(db, {
+      tracks,
+      roczniki: [{ name: "2017", count: 1 }],
+      fingerprint: { size: 1, modified: 1 },
+    });
+    await put(db, STORES.SOURCES, "pcloud", {
+      token: "t",
+      hostname: "eapi.pcloud.com",
+      locationid: 1,
+    });
+    const treeApi = async ({ method, params = {} }) => {
+      if (method !== "listfolder") throw new Error(`unexpected call: ${method}`);
+      const fid = String(params.folderid ?? "0");
+      if (fid === "100") {
+        return { result: 0, metadata: { folderid: 100, name: "2017", parentfolderid: 200, contents: [] } };
+      }
+      if (fid === "200") {
+        return {
+          result: 0,
+          metadata: {
+            folderid: 200,
+            name: "hi-q-recordings",
+            parentfolderid: 300,
+            contents: [{ folderid: 100, name: "2017", isfolder: true }],
+          },
+        };
+      }
+      if (fid === "300") {
+        return { result: 0, metadata: { folderid: 300, name: "audio", parentfolderid: 0, contents: [] } };
+      }
+      throw new Error(`unexpected folder ${fid}`);
+    };
+
+    await mountLibraryView({
+      db,
+      pcloudApi: treeApi,
+      token: "t",
+      hostname: "eapi.pcloud.com",
+    });
+
+    const chip = document.getElementById("btn-root");
+    expect(chip?.textContent).toContain("hi-q-recordings");
+    expect(chip?.title).toBe("/audio/hi-q-recordings");
+    expect(loadLastRoot()).toEqual({
+      folderId: "200",
+      name: "hi-q-recordings",
+      path: "/audio/hi-q-recordings",
+    });
   });
 });
 
@@ -258,7 +429,7 @@ describe("mountLibraryView — selectKey: sync player → lista (bilet 06)", () 
 // ── Bilet 06: klik wiersza → onPlay; Pełny powrót sesji ────────────────────
 
 import { vi } from "vitest";
-import { saveLibrary, saveTracks } from "./library-cache.js";
+import { loadLibrary, saveLibrary, saveTracks } from "./library-cache.js";
 import { saveSession } from "../player/player-state.js";
 import { enqueuePendingRating, listPendingRatings } from "../ratings/pending-ratings.js";
 
@@ -783,6 +954,9 @@ describe("mountLibraryView — BPM (bilet 13)", () => {
 
     await waitFor(() => uploads.length === 1);
     expect(bpmOf(uploads[0].bytes)).toBe(120);
+    await waitFor(() =>
+      bpmChanges.some((c) => c.pending === false && c.bpm === 120),
+    );
     const rec = await get(db, STORES.TRACKS, "pcloud|900");
     expect(rec.bpm).toBe(120);
     expect(bpmChanges.some((c) => c.pending === false && c.bpm === 120)).toBe(true);

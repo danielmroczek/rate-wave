@@ -8,7 +8,7 @@ const EXCLUDED_DIRS = new Set(["warped"]);
 
 /** @typedef {{ key: string, fileid: number, name: string, rocznik: string|null, folderid: string|null, size: number, modified: number, fingerprint: { size: number, modified: number } }} LibraryTrack */
 /** @typedef {{ name: string, count: number }} RocznikEntry */
-/** @typedef {{ tracks: LibraryTrack[], roczniki: RocznikEntry[], fingerprint: { size: number, modified: number } }} Library */
+/** @typedef {{ tracks: LibraryTrack[], roczniki: RocznikEntry[], fingerprint: { size: number, modified: number }, folderId?: string, folderName?: string | null, folderPath?: string | null }} Library */
 
 /** Parametry 1× rekurencyjnego listingu (spec: zero stronicowania, ts zamiast RFC 2822). */
 export const LISTING_PARAMS = { folderid: "0", recursive: "1", timeformat: "timestamp" };

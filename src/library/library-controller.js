@@ -65,7 +65,7 @@ async function listRootPlusTopFolders(api, { hostname, token, onProgress }) {
  * strategii zapasowych. Persystencja: store `library` (listing + Fingerprint),
  * store `tracks` (rekordy z Fingerprintem, rating placeholder).
  *
- * @param {{ db: IDBDatabase, pcloudApi?: (opts: any) => Promise<any>, token?: string, hostname?: string, folderId?: string | null, onProgress?: (p: { loaded: number, total: number, name?: string }) => void }} opts
+ * @param {{ db: IDBDatabase, pcloudApi?: (opts: any) => Promise<any>, token?: string, hostname?: string, folderId?: string | null, folderName?: string | null, folderPath?: string | null, onProgress?: (p: { loaded: number, total: number, name?: string }) => void }} opts
  *   `pcloudApi` injectable (domyślnie klient z auth/pcloud-api.js)
  * @returns {Promise<{ library: Library, fromCache: boolean, hostname?: string }>}
  */
@@ -75,6 +75,8 @@ export async function loadLibraryOrFetch({
   token,
   hostname,
   folderId: folderIdRaw,
+  folderName,
+  folderPath,
   onProgress,
 }) {
   const cached = await loadLibrary(db);
@@ -130,6 +132,11 @@ export async function loadLibraryOrFetch({
       try {
         const response = await s.run(h);
         const library = buildLibrary(response);
+        // Root należy do zapisanej biblioteki — chip i kolejny boot czytają go
+        // stąd, gdy `sources` nie ma już wyboru (np. po „Sign out”).
+        library.folderId = folderId;
+        library.folderName = folderName ?? null;
+        library.folderPath = folderPath ?? null;
 
         // Cache: listing + Fingerprint w `library`, rekordy Utworów w `tracks`
         // (atomowy rebuild: scalenie rating/lastPlayed dzieje się w saveTracks).
