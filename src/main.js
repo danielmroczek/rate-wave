@@ -20,6 +20,9 @@ function renderAuthState(state) {
   const emptyState = document.getElementById("empty-state");
   const toolbar = document.getElementById("toolbar");
   const player = document.getElementById("player");
+  const count = document.getElementById("count");
+
+  if (count) count.hidden = state !== "connected";
 
   if (state === "login") {
     loginScreen.hidden = false;

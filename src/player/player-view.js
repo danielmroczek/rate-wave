@@ -146,9 +146,9 @@ export function mountPlayer({
   btnNextUnrated.className = "tbtn";
   btnNextUnrated.title = "Next unrated (U)";
   btnNextUnrated.textContent = "→ ☆";
-  transport.append(btnPrev, btnPlay, btnNext, btnNextUnrated);
+  transport.append(btnPrev, btnPlay, btnNext, btnNextUnrated, note);
 
-  host.append(title, rateRow, waveRow, transport, note);
+  host.append(title, rateRow, waveRow, transport);
 
   // ── stan: playlist do transportu N/P ────────────────────────
   let playlist = /** @type {any[]} */ ([]);
@@ -259,12 +259,14 @@ export function mountPlayer({
       // Autoplay po przywróceniu sesji może być zablokowany — podświetl play,
       // żeby „po tapnięciu” Utwór wznowił się od zapisanej pozycji.
       btnPlay.classList.toggle("pulse", state.status === "autoplay-blocked");
+      const isError = (state.status ?? "").startsWith("error:");
+      note.classList.toggle("error", isError);
       note.textContent =
         state.status === "loading"
           ? "Loading track…"
           : state.status === "autoplay-blocked"
             ? "Playback needs a tap — press play."
-            : (state.status ?? "").startsWith("error:")
+            : isError
               ? `Playback error: ${state.status.slice("error: ".length)}`
               : "";
       const dur = state.duration || 0;

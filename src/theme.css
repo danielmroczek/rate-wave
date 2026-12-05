@@ -65,11 +65,21 @@ body {
 #topbar {
   background: var(--bg2);
   padding: 10px var(--pad) 8px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
 }
 
 #topbar h1 {
   font-size: 15px;
   margin: 0;
+}
+
+/* licznik: górna linia po prawej; muted, nie konkuruje z tytułem */
+#count {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
 }
 
 /* toolbar: zawijanie na mobile (dyrektywa FLAT/METRO) */
@@ -101,10 +111,7 @@ body {
   font-size: 14px;
 }
 
-/* desktop: licznik przyklejony do prawego brzegu, wg[g] (hierarchia przez gap) */
-#count {
-  margin-left: auto;
-}
+/* desktop: szukajka przyklejona do lewej, akcje po prawej (gap) */
 
 #q:focus {
   outline: 2px solid var(--acc);
@@ -246,19 +253,22 @@ p code {
   font-variant-numeric: tabular-nums;
 }
 
-/* Status playera: linia ma stałą wysokość także gdy jest pusta —
-   pojawienie się „Loading track…” nie może zmieniać wysokości playera. */
+/* Status playera: w linii transportu, wyrównany do prawej; bez stałej wysokości
+   (pusta linia nie zajmuje miejsca), długie komunikaty się elipsują. */
 #pnote {
-  display: block;
-  margin-top: 6px;
-  min-height: 16px;
+  flex: 1;
+  min-width: 0;
+  margin-left: auto;
   font-size: 12px;
   line-height: 16px;
-  color: var(--danger);
   text-align: right;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+#pnote.error {
+  color: var(--danger);
 }
 
 #transport {

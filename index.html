@@ -18,10 +18,11 @@
     <div id="app">
       <header id="topbar">
         <h1>rate-wave</h1>
+        <span id="count" class="hint" hidden>0 items</span>
       </header>
 
       <div id="toolbar">
-        <!-- szukajka / licznik: bilet 12+; sortowanie przez nagłówki kolumn listy -->
+        <!-- szukajka / akcje: bilet 12+; sortowanie przez nagłówki kolumn listy -->
         <input
           id="q"
           type="search"
@@ -29,7 +30,6 @@
           disabled
           aria-label="Search by name"
         />
-        <span id="count" class="hint">0 items</span>
         <button id="btn-signout" type="button" class="btn ghost">Sign out</button>
         <button id="btn-reset" type="button" class="btn ghost danger">Clear all data…</button>
       </div>
