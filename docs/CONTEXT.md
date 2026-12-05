@@ -53,7 +53,7 @@ Jednorazowe rozpoznanie przy starcie aplikacji, którą metodą z ciałem klient
 _Avoid_: feature detection, wykrywanie przeglądarki
 
 **Wylogowanie (Sign out)**:
-Jawna akcja użytkownika: unieważnienie tokena OAuth po stronie pCloud (`deletetoken`, best-effort) i usunięcie lokalnej kopii tokena oraz rekordu źródła (wraz z wyborem folderu, bo należy do konta). Różne od „Wyczyść wszystkie dane”, które usuwa całą bazę i localStorage.
+Jawna akcja użytkownika: unieważnienie tokena OAuth po stronie pCloud (`deletetoken`, best-effort) i usunięcie lokalnej kopii tokena oraz rekordu źródła (wraz z wyborem folderu, bo należy do konta). Ostatnio użyty folder główny zostaje zapamiętany na urządzeniu (localStorage) i po kolejnym zalogowaniu jest używany bez pytania, o ile nadal istnieje. Różne od „Wyczyść wszystkie dane”, które usuwa całą bazę i localStorage.
 _Avoid_: logout, reset konta
 
 **LWW (Last-Write-Wins)**:
